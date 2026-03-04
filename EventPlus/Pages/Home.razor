@@ -1,0 +1,347 @@
+﻿@page "/"
+@using EventPlus.Models
+@using EventPlus.Services
+@inject FirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Discover Events | EventPlus</PageTitle>
+
+<div class="fade-in container-fluid h-100 p-0">
+    <!-- Hero Section -->
+    <div class="hero-section glass-card mb-5 p-4 p-md-5 text-white overflow-hidden position-relative" 
+         style="background: linear-gradient(rgba(19, 24, 43, 0.7), rgba(19, 24, 43, 0.7)), url('/images/campus-banner.png'); background-size: cover; background-position: center;">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center position-relative z-1">
+            <div class="hero-content">
+                <h1 class="display-4 fw-bold mb-3 brand-font">Campus Life, <br/><span class="text-warning">Simplified.</span></h1>
+                <p class="lead mb-4 opacity-75" style="max-width: 500px;">Join the most exciting workshops, sports, and cultural festivals at your university. All in one place.</p>
+                <div class="d-flex gap-3">
+                    <button class="btn btn-warning px-4 py-2 fw-bold shadow-sm" @onclick='() => JSRuntime.InvokeVoidAsync("window.scrollTo", 0, 800)'>
+                        Explore Events
+                    </button>
+                </div>
+            </div>
+
+            <div class="date-badge mt-4 mt-md-0 d-inline-flex align-items-center fade-in">
+                <div class="date-icon-box bg-warning rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 60px; height: 60px;">
+                    <i class="bi bi-calendar-check text-dark fs-2"></i>
+                </div>
+                <div>
+                    <div class="text-uppercase x-small fw-bold opacity-75 text-warning mb-1" style="letter-spacing: 3px;">Today's Date</div>
+                    <div class="display-6 fw-bold m-0" style="font-size: 1.8rem;">@DateTime.Now.ToString("MMMM dd, yyyy")</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container pb-5">
+        <!-- Toolbar -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-5 gap-3">
+        <div>
+            <h2 class="brand-font m-0 text-dark">Event Highlights</h2>
+            <p class="text-secondary small m-0">Showing @FilteredEvents.Count() events for you</p>
+        </div>
+        
+        <div class="d-flex gap-2 align-items-center">
+            <div class="search-box">
+                <div class="input-group glass-card border-0 px-3 py-1 shadow-sm" style="background: white;">
+                    <span class="input-group-text bg-transparent border-0 text-primary"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control bg-transparent border-0" @bind="searchTerm" @bind:event="oninput" placeholder="Search events or categories...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (events == null)
+    {
+        <div class="loading-container p-5 fade-in">
+            <div class="spinner"></div>
+            <p class="text-secondary brand-font h5">Fetching Upcoming Events...</p>
+        </div>
+    }
+    else if (!FilteredEvents.Any())
+    {
+        <div class="glass-card text-center py-5 border-dashed">
+            <div class="mb-3"><i class="bi bi-calendar-x text-muted opacity-50" style="font-size: 4rem;"></i></div>
+            <h3 class="brand-font">No matches found</h3>
+            <p class="text-secondary">Try adjusting your search terms or filters.</p>
+            <button class="btn btn-link text-primary" @onclick='() => searchTerm = ""'>Clear Search</button>
+        </div>
+    }
+    @if (events != null && FilteredEvents.Any())
+    {
+        <!-- Ongoing Events Section (Starts now and up to 23 hours later) -->
+        var now = DateTime.Now;
+        var ongoing = FilteredEvents.Where(e => e.Date <= now && e.Date.AddHours(23) > now && e.Status != "Expired").ToList();
+        if (ongoing.Any())
+        {
+            <div class="mb-5">
+                <div class="d-flex align-items-center mb-4">
+                    <div class="pulse-indicator me-3 bg-success shadow-sm"></div>
+                    <h3 class="brand-font m-0 text-dark">Ongoing Events <span class="badge rounded-pill bg-success ms-2 small" style="font-size: 0.6rem;">LIVE NOW</span></h3>
+                </div>
+                <div class="event-grid">
+                    @foreach (var ev in ongoing)
+                    {
+                        <div class="event-card glass-card h-100 overflow-hidden border-0 shadow-sm-hover border-start-custom-success pointer" @onclick="() => NavigateToDetail(ev.Id)">
+                            <div class="position-relative">
+                                <img src="@(string.IsNullOrEmpty(ev.ImageUrl) ? "/images/event-default.jpg" : ev.ImageUrl)" 
+                                     class="w-100" style="height: 220px; object-fit: cover;" alt="@ev.Title" />
+                                <div class="category-pill position-absolute top-0 start-0 m-3">
+                                    <span class="badge bg-white text-success shadow-sm px-3 py-2 rounded-pill">@ev.Category</span>
+                                </div>
+                            </div>
+                            <div class="p-4">
+                                <h4 class="h5 mb-2 fw-bold text-dark">@ev.Title</h4>
+                                <p class="text-secondary small mb-4 text-truncate-3">@ev.Description</p>
+                                <div class="d-flex align-items-center pt-3 border-top mt-auto">
+                                    <div class="small text-secondary me-auto"><i class="bi bi-geo-alt me-1"></i> @ev.Location</div>
+                                    @if(ev.Date >= DateTime.Now && ev.Status != "Expired") {
+                                        <button class="btn btn-success btn-sm rounded-pill px-4" @onclick:stopPropagation="true" @onclick="() => NavigateToDetail(ev.Id)">View Details</button>
+                                    } else {
+                                        <button class="btn btn-secondary btn-sm rounded-pill px-4" @onclick:stopPropagation="true" @onclick="() => NavigateToDetail(ev.Id)">View Past</button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Upcoming Events Section (Everything in the future that isn't ongoing yet) -->
+        var upcoming = FilteredEvents.Where(e => e.Date > now && !ongoing.Any(o => o.Id == e.Id) && e.Status != "Expired").OrderBy(e => e.Date).ToList();
+        if (upcoming.Any())
+        {
+            <div class="mb-5">
+                <div class="d-flex align-items-center mb-4">
+                    <div class="static-indicator me-3 bg-primary shadow-sm"></div>
+                    <h3 class="brand-font m-0 text-dark">Upcoming</h3>
+                </div>
+                <div class="event-grid">
+                    @foreach (var ev in upcoming)
+                    {
+                        <div class="event-card glass-card h-100 overflow-hidden border-0 shadow-sm-hover pointer" @onclick="() => NavigateToDetail(ev.Id)">
+                            <div class="position-relative">
+                                <img src="@(string.IsNullOrEmpty(ev.ImageUrl) ? "/images/event-default.jpg" : ev.ImageUrl)" 
+                                     class="w-100" style="height: 220px; object-fit: cover;" alt="@ev.Title" />
+                                <div class="category-pill position-absolute top-0 start-0 m-3">
+                                    <span class="badge bg-white text-primary shadow-sm px-3 py-2 rounded-pill">@ev.Category</span>
+                                </div>
+                            </div>
+                            <div class="p-4">
+                                <div class="d-flex align-items-center mb-2">
+                                    <i class="bi bi-calendar3 text-primary me-2 small"></i>
+                                    <span class="small fw-bold text-secondary">@ev.Date.ToString("MMM dd, yyyy")</span>
+                                </div>
+                                <h4 class="h5 mb-2 fw-bold text-dark">@ev.Title</h4>
+                                <p class="text-secondary small mb-4 text-truncate-3">@ev.Description</p>
+                                <div class="d-flex align-items-center pt-3 border-top mt-auto">
+                                    <div class="small text-secondary me-auto"><i class="bi bi-geo-alt me-1"></i> @ev.Location</div>
+                                    @if(ev.Date >= DateTime.Now && ev.Status != "Expired") {
+                                        <button class="btn btn-primary btn-sm rounded-pill px-4" @onclick:stopPropagation="true" @onclick="() => NavigateToDetail(ev.Id)">View Details</button>
+                                    } else {
+                                        <button class="btn btn-secondary btn-sm rounded-pill px-4" @onclick:stopPropagation="true" @onclick="() => NavigateToDetail(ev.Id)">View Past</button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Past Events Section (Everything that ended more than 23 hours ago or marked Expired) -->
+        var past = FilteredEvents.Where(e => (e.Date.AddHours(23) <= now) || e.Status == "Expired").OrderByDescending(e => e.Date).ToList();
+        if (past.Any())
+        {
+            <div class="mb-5 opacity-75">
+                <div class="d-flex align-items-center mb-4 flex-wrap gap-2">
+                    <div class="static-indicator me-3 bg-secondary shadow-sm"></div>
+                    <h3 class="brand-font m-0 text-secondary">Past Events</h3>
+                    <div class="ms-md-3 px-3 py-1 rounded-pill bg-light text-primary x-small fw-bold border border-primary border-opacity-10 d-flex align-items-center shadow-sm">
+                        <i class="bi bi-chat-heart-fill me-2 pulse-text"></i> Feedbacks are welcome! Share your experience.
+                    </div>
+                </div>
+                <div class="event-grid">
+                    @foreach (var ev in past)
+                    {
+                        <div class="event-card glass-card h-100 overflow-hidden border-0 grayscale shadow-sm pointer" @onclick="() => NavigateToDetail(ev.Id)">
+                            <div class="position-relative">
+                                <img src="@(string.IsNullOrEmpty(ev.ImageUrl) ? "/images/event-default.jpg" : ev.ImageUrl)" 
+                                     class="w-100" style="height: 180px; object-fit: cover; opacity: 0.6;" alt="@ev.Title" />
+                                <div class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center" style="background: rgba(0,0,0,0.2);">
+                                    <div class="bg-dark text-white px-3 py-1 rounded-pill small fw-bold opacity-75">
+                                        <i class="bi bi-clock-history me-1"></i> EXPIRED
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="x-small text-muted text-uppercase fw-bold">Ended @ev.Date.ToString("MMM dd")</div>
+                                    <span class="badge bg-soft-secondary text-secondary rounded-pill x-small">@ev.Category</span>
+                                </div>
+                                <h4 class="h6 mb-2 fw-bold text-secondary text-truncate">@ev.Title</h4>
+                                <div class="d-flex align-items-center x-small text-muted">
+                                    <i class="bi bi-geo-alt me-1"></i> @ev.Location
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+</div>
+
+<!-- RSVP Modal -->
+@if (selectedEvent != null)
+{
+    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.6); backdrop-filter: blur(8px);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content glass-card border-0 p-4 shadow-lg">
+                <div class="modal-header border-0 pb-0 d-flex justify-content-between align-items-start">
+                    <div>
+                        <span class="badge bg-soft-primary text-primary mb-2">Registration</span>
+                        <h3 class="modal-title h4 brand-font m-0 text-dark">RSVP for @selectedEvent.Title</h3>
+                    </div>
+                    <button type="button" class="btn-close" @onclick="() => selectedEvent = null"></button>
+                </div>
+                <div class="modal-body pt-4">
+                    @if (!rsvpSuccess)
+                    {
+                        <p class="text-secondary small mb-4">You're one step away from joining this awesome event! Please provide your details.</p>
+                        <EditForm Model="@rsvpModel" OnValidSubmit="HandleRSVP">
+                            <DataAnnotationsValidator />
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Full Name</label>
+                                <InputText class="form-control bg-light border-0 py-2" @bind-Value="rsvpModel.StudentName" placeholder="Enter your name" />
+                                <ValidationMessage For="@(() => rsvpModel.StudentName)" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Email Address</label>
+                                <InputText class="form-control bg-light border-0 py-2" @bind-Value="rsvpModel.StudentEmail" placeholder="Enter your email" />
+                                <ValidationMessage For="@(() => rsvpModel.StudentEmail)" />
+                            </div>
+                            <div class="d-grid mt-4 pt-2">
+                                <button type="submit" class="btn btn-primary btn-lg py-3 shadow-primary" disabled="@isSubmitting">
+                                    @(isSubmitting ? "Processing..." : "Confirm My Spot")
+                                </button>
+                            </div>
+                        </EditForm>
+                    }
+                    else
+                    {
+                        <div class="text-center py-4 fade-in">
+                            <div class="mb-4">
+                                <i class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></i>
+                            </div>
+                            <h4 class="brand-font fw-bold">Registration Successful!</h4>
+                            <p class="text-secondary small">We've added you to the guest list. See you at the event!</p>
+                            <button class="btn btn-primary mt-4 px-5 rounded-pill" @onclick="() => selectedEvent = null">Close</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .text-truncate-3 {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .search-box { width: 350px; }
+    .event-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); cursor: pointer; }
+    .event-card:hover { transform: translateY(-8px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important; }
+    .shadow-primary { box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.39) !important; }
+    .border-dashed { border: 2px dashed #e2e8f0; border-radius: 1rem; }
+    .date-icon { color: var(--primary); font-size: 1.1rem; }
+    
+    .date-badge {
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        padding: 0.8rem 2rem 0.8rem 0.8rem;
+        border-radius: 60px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        cursor: default;
+    }
+    .date-badge:hover {
+        background: rgba(255, 255, 255, 0.15);
+        transform: translateX(-8px);
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+    
+    @@media (max-width: 991.98px) {
+        .search-box { width: 100%; }
+        .hero-section { min-height: auto; padding: 2.5rem !important; }
+        .hero-section h1 { font-size: 2.8rem; }
+        .hero-section p.lead { font-size: 1.1rem; }
+        .date-badge { 
+            padding: 0.8rem 1.5rem 0.8rem 0.8rem; 
+            margin-bottom: 1rem;
+            transform: none !important;
+        }
+    }
+    @@media (max-width: 576px) {
+        .hero-section h1 { font-size: 2.2rem; }
+        .hero-section .d-flex.gap-3 { flex-direction: column; }
+        .hero-section .btn { width: 100%; }
+        .date-icon-box { width: 45px !important; height: 45px !important; }
+        .date-badge .display-6 { font-size: 1.3rem !important; }
+    }
+</style>
+
+@code {
+    private List<CampusEvent>? events;
+    private string searchTerm = "";
+    private CampusEvent? selectedEvent;
+    private RSVP rsvpModel = new();
+    private bool isSubmitting = false;
+    private bool rsvpSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try {
+            events = await FirebaseService.GetEventsAsync();
+        } catch (Exception ex) {
+            events = new List<CampusEvent>();
+        }
+    }
+
+    private IEnumerable<CampusEvent> FilteredEvents =>
+        string.IsNullOrWhiteSpace(searchTerm)
+            ? events ?? new()
+            : (events ?? new()).Where(e => (e.Title?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false) 
+                                        || (e.Category?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false)
+                                        || (e.Location?.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private void NavigateToDetail(string? id)
+    {
+        if (id != null) NavigationManager.NavigateTo($"/event/{id}");
+    }
+
+    private async Task HandleRSVP()
+    {
+        if (selectedEvent == null) return;
+        isSubmitting = true;
+        try
+        {
+            var result = await FirebaseService.SaveRSVPAsync(rsvpModel);
+            if (result.Success)
+            {
+                rsvpSuccess = true;
+                _ = Task.Delay(2500).ContinueWith(_ => { selectedEvent = null; InvokeAsync(StateHasChanged); });
+            }
+        }
+        catch (Exception ex) { }
+        finally { isSubmitting = false; }
+    }
+}

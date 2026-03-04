@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EventPlus | Campus Engagement</title>
+    <base href="/" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="EventPlus.styles.css" rel="stylesheet" />
+    <link href="manifest.webmanifest" rel="manifest" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <!-- EmailJS for Notifications -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <script type="importmap"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import {
+            getFirestore, collection, addDoc, getDocs,
+            getDoc,
+            doc,
+            updateDoc,
+            deleteDoc,
+            query,
+            orderBy
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+        import {
+            getAuth,
+            signInWithEmailAndPassword,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC1yeEO8qD6mnS5bTvk00j5TLOym80GRho",
+            authDomain: "eventplus-9f638.firebaseapp.com",
+            projectId: "eventplus-9f638",
+            storageBucket: "eventplus-9f638.firebasestorage.app",
+            messagingSenderId: "45394764283",
+            appId: "1:45394764283:web:7ee5f3c0d640258d74ab5e",
+            measurementId: "G-ZMBELLMKHL"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const storage = getStorage(app);
+        const auth = getAuth(app);
+
+        window.firebaseAuth =
+        {
+            signIn: async (email, password) => {
+                try {
+                    const userInfo = await
+                        signInWithEmailAndPassword(auth, email, password);
+                    return { success: true, email: userInfo.user.email };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            logout: async () => {
+                await signOut(auth);
+            },
+            getUser: () => {
+                return auth.currentUser ? { email: auth.currentUser.email } : null;
+            }
+        };
+
+        window.checkInterop = () => typeof firebaseInterop !== 'undefined';
+
+        window.firebaseInterop =
+        {
+            // --- Helper Functions ---
+            _convertTimestamps: (data) => {
+                if (!data) return data;
+                const converted = { ...data };
+                for (const key in converted) {
+                    try {
+                        if (converted[key] && typeof converted[key].toDate === 'function') {
+                            const date = converted[key].toDate();
+                            if (!isNaN(date.getTime())) {
+                                const tzOffset = date.getTimezoneOffset() * 60000;
+                                const localISODate = new Date(date.getTime() - tzOffset).toISOString().slice(0, -1);
+                                converted[key] = localISODate;
+                            }
+                        }
+                    } catch (e) { }
+                }
+                return converted;
+            },
+
+            // --- Event Management ---
+            saveEvent: async (event) => {
+                try {
+                    const data = {
+                        title: event.title || event.Title || "",
+                        description: event.description || event.Description || "",
+                        date: (event.date || event.Date) ? new Date(event.date || event.Date) : new Date(),
+                        location: event.location || event.Location || "",
+                        category: event.category || event.Category || "",
+                        imageUrl: event.imageUrl || event.ImageUrl || "",
+                        organizer: event.organizer || event.Organizer || "Admin",
+                        status: event.status || event.Status || "Upcoming"
+                    };
+
+                    const dataSize = JSON.stringify(data).length;
+                    if (dataSize > 1000000) throw new Error("Image too large");
+
+                    const docref = await addDoc(collection(db, "events"), data);
+                    return { success: true, id: docref.id };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            getEvents: async () => {
+                try {
+                    const q = query(collection(db, "events"));
+                    const querySnap = await getDocs(q);
+                    return querySnap.docs.map(doc => ({ id: doc.id, ...window.firebaseInterop._convertTimestamps(doc.data()) }));
+                } catch (e) { console.error("getEvents error", e); return []; }
+            },
+            getEventById: async (id) => {
+                try {
+                    if (!id) return null;
+                    const docSnap = await getDoc(doc(db, "events", id));
+                    return docSnap.exists() ? { id: docSnap.id, ...window.firebaseInterop._convertTimestamps(docSnap.data()) } : null;
+                } catch (e) { return null; }
+            },
+            updateEvent: async (id, event) => {
+                try {
+                    const docRef = doc(db, "events", id);
+                    const data = {
+                        title: event.title ?? event.Title ?? "",
+                        description: event.description ?? event.Description ?? "",
+                        date: (event.date || event.Date) ? new Date(event.date || event.Date) : new Date(),
+                        location: event.location ?? event.Location ?? "",
+                        category: event.category ?? event.Category ?? "",
+                        imageUrl: event.imageUrl ?? event.ImageUrl ?? "",
+                        organizer: event.organizer ?? event.Organizer ?? "Admin",
+                        status: event.status ?? event.Status ?? "Upcoming"
+                    };
+
+                    if (JSON.stringify(data).length > 1000000) throw new Error("Image too large");
+
+                    await updateDoc(docRef, data);
+                    return { success: true };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            deleteEvent: async (id) => {
+                try {
+                    await deleteDoc(doc(db, "events", id));
+                    return { success: true };
+                } catch (e) { return { success: false, error: e.message }; }
+            },
+
+            //RSVP & Email
+            saveRSVP: async (rsvp) => {
+                try {
+                    const data = {
+                        eventId: rsvp.eventId || rsvp.EventId || "",
+                        studentName: rsvp.studentName || rsvp.StudentName || "",
+                        studentEmail: rsvp.studentEmail || rsvp.StudentEmail || "",
+                        status: rsvp.status || rsvp.Status || "Registered",
+                        timestamp: new Date().toISOString()
+                    };
+                    const docref = await addDoc(collection(db, "rsvps"), data);
+                    return { success: true, id: docref.id };
+                } catch (e) { return { success: false, error: e.message }; }
+            },
+            sendRSVPEmail: async (rsvp, eventTitle) => {
+                try {
+                    if (typeof emailjs === 'undefined') return { success: false };
+
+                    const templateParams = {
+                        to_name: rsvp.studentName || rsvp.StudentName,
+                        to_email: rsvp.studentEmail || rsvp.StudentEmail,
+                        event_title: eventTitle,
+                        registration_date: new Date().toLocaleDateString()
+                    };
+
+                    await emailjs.send("service_sl0kisn", "template_q1kkpq9", templateParams, "ixQgpEkcGSJdXL8Ns");
+                    return { success: true };
+                } catch (e) { return { success: false, error: e.message }; }
+            },
+            getRSVPs: async () => {
+                try {
+                    const q = query(collection(db, "rsvps"));
+                    const querySnap = await getDocs(q);
+                    return querySnap.docs.map(doc => ({ id: doc.id, ...window.firebaseInterop._convertTimestamps(doc.data()) }));
+                } catch (e) { console.error("getRSVPs error", e); return []; }
+            },
+
+            // Storage
+            uploadImage: async (streamRef, fileName) => {
+                try {
+                    const arrayBuffer = await streamRef.arrayBuffer();
+                    const storageRef = ref(storage, 'event_images/' + fileName);
+                    await uploadBytes(storageRef, arrayBuffer);
+                    const downloadURL = await getDownloadURL(storageRef);
+                    return { success: true, url: downloadURL };
+                } catch (e) {
+                    console.error("Storage Upload Error:", e);
+                    return { success: false, error: e.message };
+                }
+            },
+
+            //Feedback
+            saveFeedback: async (feedback) => {
+                try {
+                    const data = {
+                        eventId: feedback.eventId || feedback.EventId || "",
+                        rating: feedback.rating || feedback.Rating || 0,
+                        comment: feedback.comment || feedback.Comment || "",
+                        email: feedback.studentEmail || feedback.StudentEmail || "",
+                        timestamp: new Date().toISOString()
+                    };
+                    await addDoc(collection(db, "feedbacks"), data);
+                    return { success: true };
+                } catch (e) { return { success: false, error: e.message }; }
+            },
+            getFeedbacks: async () => {
+                try {
+                    const q = query(collection(db, "feedbacks"));
+                    const querySnap = await getDocs(q);
+                    return querySnap.docs.map(doc => ({ id: doc.id, ...window.firebaseInterop._convertTimestamps(doc.data()) }));
+                } catch (e) { console.error("getFeedbacks error", e); return []; }
+            }
+        };
+
+    </script>
+</head>
+
+<body>
+    <div id="app">
+        <div class="loading-wrapper">
+            <div class="mb-4">
+                <svg class="loading-progress" style="width: 100px; height: 100px;">
+                    <circle r="40" cx="50" cy="50" style="stroke: rgba(255,255,255,0.1); stroke-width: 8; fill: none;">
+                    </circle>
+                    <circle r="40" cx="50" cy="50"
+                        style="stroke: #6366f1; stroke-width: 8; fill: none; stroke-linecap: round; stroke-dasharray: 251.32; stroke-dashoffset: calc(251.32 * (1 - var(--blazor-load-percentage, 0%) / 100%)); transition: stroke-dashoffset 0.3s ease;">
+                    </circle>
+                </svg>
+            </div>
+            <div
+                style="font-family: 'Poppins', sans-serif; font-size: 1.5rem; font-weight: 600; color: white; text-transform: uppercase; letter-spacing: 5px; margin-bottom: 0.5rem;">
+                EventPlus</div>
+            <div class="loading-progress-text"
+                style="color: rgba(255,255,255,0.6); font-family: 'Poppins', sans-serif; font-size: 0.9rem; letter-spacing: 2px;">
+            </div>
+        </div>
+    </div>
+
+    <div id="blazor-error-ui" class="p-3 bg-danger text-white position-fixed bottom-0 start-0 w-100"
+        style="display:none; z-index: 10000; font-family: sans-serif;">
+        <strong>Error:</strong> <span id="error-message">An unhandled error has occurred.</span>
+        <a href="." class="btn btn-sm btn-light ms-3">Reload</a>
+        <button class="btn btn-sm btn-dark ms-2"
+            onclick="document.getElementById('blazor-error-ui').style.display='none'">Dismiss</button>
+    </div>
+
+    <script>
+        window.onerror = function (msg, url, line, col, error) {
+            var errorDiv = document.getElementById('blazor-error-ui');
+            var errorMsg = document.getElementById('error-message');
+            if (errorDiv && errorMsg) {
+                errorDiv.style.display = 'block';
+                errorMsg.innerText = msg;
+            }
+            return false;
+        };
+    </script>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+</body>
+
+</html>

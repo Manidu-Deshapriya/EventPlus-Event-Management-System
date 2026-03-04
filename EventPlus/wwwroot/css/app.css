@@ -1,0 +1,312 @@
+:root {
+    --primary: #2d3550;
+    --primary-dark: #1a1f33;
+    --secondary: #5f6784;
+    --accent: #8d95ae;
+    --background: #f4f5f9;
+    --card-bg: rgba(255, 255, 255, 0.9);
+    --text-primary: #13182b;
+    --text-secondary: #5f6784;
+    --glass-border: rgba(95, 103, 132, 0.1);
+    --shadow: 0 4px 6px -1px rgb(26 31 51 / 0.1), 0 2px 4px -2px rgb(26 31 51 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(26 31 51 / 0.1), 0 4px 6px -4px rgb(26 31 51 / 0.1);
+}
+
+body {
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--background);
+    color: var(--text-primary);
+    margin: 0;
+    overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+.brand-font {
+    font-family: 'Poppins', sans-serif;
+    font-weight: 600;
+}
+
+h1:focus,
+h2:focus,
+h3:focus,
+h4:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.main-gradient {
+    background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
+}
+
+.glass-card {
+    background: var(--card-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    border-radius: 1rem;
+    box-shadow: var(--shadow);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.glass-card:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--shadow-lg);
+}
+
+.nav-link {
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 500;
+    transition: all 0.2s;
+    border-radius: 0.5rem;
+    margin: 0.2rem 0.5rem;
+}
+
+.nav-link:hover,
+.nav-link.active {
+    background: rgba(255, 255, 255, 0.15);
+    color: white;
+}
+
+.btn-primary {
+    background-color: var(--primary);
+    border: none;
+    padding: 0.6rem 1.5rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.btn-primary:hover {
+    background-color: var(--primary-dark);
+    transform: scale(1.02);
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.fade-in {
+    animation: fadeIn 0.5s ease forwards;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+.event-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.5rem;
+    padding: 1rem;
+}
+
+@media (max-width: 576px) {
+    .event-grid {
+        grid-template-columns: 1fr;
+        padding: 0.5rem;
+    }
+}
+
+.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 1rem;
+    border-radius: 1rem;
+}
+
+.loading-container {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 70vh;
+    gap: 1.5rem;
+}
+
+.spinner {
+    width: 3rem;
+    height: 3rem;
+    border: 4px solid rgba(0, 0, 0, 0.1);
+    border-left-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.bg-soft-primary {
+    background-color: rgba(45, 53, 80, 0.1) !important;
+}
+
+/* Status Indicators */
+.pulse-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: #198754;
+    animation: pulse-green 1.5s infinite;
+}
+
+.static-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: #0d6efd;
+}
+
+@keyframes pulse-green {
+    0% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7);
+    }
+
+    70% {
+        transform: scale(1.1);
+        box-shadow: 0 0 0 10px rgba(25, 135, 84, 0);
+    }
+
+    100% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(25, 135, 84, 0);
+    }
+}
+
+.border-start-custom-success {
+    border-left: 6px solid #198754 !important;
+}
+
+.shadow-sm-hover:hover {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+}
+
+.transition-3d {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.x-small {
+    font-size: 0.75rem;
+}
+
+.hover-shadow:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+    transform: translateY(-2px);
+}
+
+.transition {
+    transition: all 0.2s ease-in-out;
+}
+
+.grayscale {
+    filter: grayscale(100%);
+    opacity: 0.8;
+}
+
+.admin-profile-hex {
+    width: 50px;
+    height: 50px;
+    background: #fff;
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--primary);
+    overflow: hidden;
+}
+
+/* Premium Loading Progress Styles */
+.loading-wrapper {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100%;
+    background: linear-gradient(135deg, #1a1f33 0%, #2d3550 100%);
+    color: white;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 9999;
+}
+
+.loading-progress {
+    position: relative;
+    width: 120px;
+    height: 120px;
+}
+
+.loading-progress circle {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.1);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+}
+
+.loading-progress circle:last-child {
+    stroke: #6366f1;
+    /* Indigo accent */
+    stroke-dasharray: 251.32;
+    /* 2 * PI * 40 */
+    stroke-dashoffset: calc(251.32 * (1 - var(--blazor-load-percentage, 0%) / 100%));
+    filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.5));
+    transition: stroke-dashoffset 0.3s ease;
+}
+
+.loading-progress-text {
+    font-family: 'Poppins', sans-serif;
+    font-size: 1.25rem;
+    font-weight: 500;
+    letter-spacing: 0.1rem;
+    text-transform: uppercase;
+    background: linear-gradient(to right, #fff, #a5b4fc);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: pulse 2s infinite ease-in-out;
+}
+
+.loading-progress-text::after {
+    content: var(--blazor-load-percentage-text, "Initializing");
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 0.6;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}

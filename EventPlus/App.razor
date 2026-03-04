@@ -1,0 +1,17 @@
+﻿<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="container py-5 text-center">
+                <i class="bi bi-exclamation-triangle-fill text-warning mb-4" style="font-size: 4rem;"></i>
+                <h2 class="brand-font">Page Not Found</h2>
+                <p class="text-secondary">Sorry, the page you're looking for doesn't exist.</p>
+                <a href="" class="btn btn-primary mt-3">Go Back Home</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

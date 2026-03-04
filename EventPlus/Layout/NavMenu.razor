@@ -1,0 +1,101 @@
+﻿@inject NavigationManager NavigationManager
+@inject EventPlus.Services.AdminState AdminState
+@implements IDisposable
+
+<!-- Sidebar Header -->
+<div class="top-row ps-3 navbar navbar-dark main-gradient">
+    <div class="container-fluid">
+        <a class="navbar-brand brand-font d-flex align-items-center" href="">
+            <img src="/images/app-logo.png" style="height: 30px;" class="me-2" alt="logo" />
+            EventPlus
+        </a>
+        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+    </div>
+</div>
+
+<!-- Navigation Links -->
+<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
+    <nav class="nav flex-column">
+        <!-- Generic Menu -->
+        <div class="px-3 mt-4 mb-2 small text-uppercase text-white-50 opacity-50 fw-bold" style="letter-spacing: 1px; font-size: 0.7rem;">
+            Main Menu
+        </div>
+        <div class="nav-item px-3 mb-1">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <i class="bi bi-calendar-event-fill me-2"></i> Browse Events
+            </NavLink>
+        </div>
+
+        <!-- Admin Specific Menu (Persistent if authorized) -->
+        @if (AdminState.IsAuthorized || NavigationManager.Uri.Contains("/admin"))
+        {
+            <div class="px-3 mt-4 mb-2 small text-uppercase text-white-50 opacity-50 fw-bold" style="letter-spacing: 1px; font-size: 0.7rem;">
+                Admin Control
+            </div>
+            <div class="nav-item px-3 mb-1">
+                <NavLink class="nav-link" href="admin" Match="NavLinkMatch.All">
+                    <i class="bi bi-speedometer2 me-2"></i> Admin Dashboard
+                </NavLink>
+            </div>
+            <div class="nav-item px-3 mb-1">
+                <NavLink class="nav-link" href="admin?section=create">
+                    <i class="bi bi-plus-circle-dotted me-2"></i> Create New Event
+                </NavLink>
+            </div>
+            <div class="nav-item px-3 mb-1">
+                <NavLink class="nav-link" href="admin?section=rsvps">
+                    <i class="bi bi-people-fill me-2"></i> Managed RSVPs
+                </NavLink>
+            </div>
+            <div class="nav-item px-3 mb-1">
+                <NavLink class="nav-link" href="admin?section=feedbacks">
+                    <i class="bi bi-chat-quote-fill me-2"></i> Feedbacks Hub
+                </NavLink>
+            </div>
+        }
+
+        <!-- Support (Visible only for non-admins) -->
+        @if (!AdminState.IsAuthorized && !NavigationManager.Uri.Contains("/admin"))
+        {
+            <div class="px-3 mt-4 mb-2 small text-uppercase text-white-50 opacity-50 fw-bold" style="letter-spacing: 1px; font-size: 0.7rem;">
+                Support
+            </div>
+            <div class="nav-item px-3 mb-1">
+                <NavLink class="nav-link" href="feedback">
+                    <i class="bi bi-chat-left-dots-fill me-2"></i> Send Feedback
+                </NavLink>
+            </div>
+        }
+    </nav>
+</div>
+
+<style>
+    .nav-item { font-family: 'Poppins', sans-serif; }
+    .nav-link { font-size: 0.9rem; }
+    .bi { font-size: 1.1rem; }
+    .nav-link.active { background: rgba(255,255,255,0.1) !important; color: #ffc107 !important; }
+</style>
+
+@code {
+    private bool collapseNavMenu = true;
+    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+
+    protected override void OnInitialized()
+    {
+        AdminState.OnStateChanged += HandleStateChanged;
+        NavigationManager.LocationChanged += HandleLocationChanged;
+    }
+
+    private void HandleStateChanged() => StateHasChanged();
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e) => StateHasChanged();
+
+    public void Dispose()
+    {
+        AdminState.OnStateChanged -= HandleStateChanged;
+        NavigationManager.LocationChanged -= HandleLocationChanged;
+    }
+
+    private void ToggleNavMenu() => collapseNavMenu = !collapseNavMenu;
+}

@@ -1,0 +1,536 @@
+@page "/admin"
+@using EventPlus.Models
+@using EventPlus.Services
+@using System.Linq
+@using System.Collections.Generic
+@inject FirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+@inject AdminState AdminState
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<PageTitle>Admin Control | EventPlus</PageTitle>
+
+@if (!AdminState.IsAuthorized)
+{
+    <div class="d-flex align-items-center justify-content-center" style="min-height: 80vh;">
+        <div class="glass-card p-5 text-center shadow-lg fade-in" style="max-width: 450px; width: 100%;">
+            <div class="mb-4">
+                <div class="bg-soft-primary rounded-circle mx-auto d-flex align-items-center justify-content-center mb-3" style="width: 80px; height: 80px;">
+                    <i class="bi bi-shield-lock-fill text-primary" style="font-size: 2.5rem;"></i>
+                </div>
+                <h3 class="brand-font fw-bold m-0 text-dark">Admin Login</h3>
+                <p class="text-secondary small">Access the Control Panel</p>
+            </div>
+
+            <div class="text-start">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-uppercase">Username</label>
+                    <input type="text" class="form-control bg-light border-0 py-2" @bind="usernameInput" placeholder="admin" @onkeyup="HandleKeyUp" />
+                </div>
+                <div class="mb-4">
+                    <label class="form-label small fw-bold text-uppercase">Password</label>
+                    <input type="password" class="form-control bg-light border-0 py-2" @bind="passwordInput" placeholder="••••••••" @onkeyup="HandleKeyUp" />
+                </div>
+                
+                @if (!string.IsNullOrEmpty(loginError))
+                {
+                    <div class="alert alert-danger py-2 small mb-4 animate__animated animate__shakeX">
+                        <i class="bi bi-exclamation-circle me-1"></i> @loginError
+                    </div>
+                }
+
+                <button class="btn btn-primary w-100 py-3 shadow-primary" @onclick="HandleLogin" disabled="@isLoggingIn">
+                    @(isLoggingIn ? "Authenticating..." : "Unlock Dashboard")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="fade-in container-fluid px-md-5 pb-5 mt-4">
+        <!-- Dashboard Header -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-5 gap-3">
+            <div class="d-flex align-items-center">
+                <div class="admin-profile-hex me-3">
+                    <img src="/images/admin-avatar.png" alt="Admin" style="width: 50px; height: 50px; object-fit: cover;" />
+                </div>
+                <div>
+                    <h2 class="brand-font m-0 text-dark">Admin Control</h2>
+                    <div class="badge bg-soft-primary text-primary px-3 py-1 rounded-pill x-small">@(GetSectionTitle())</div>
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-danger btn-sm px-3 rounded-pill" @onclick="Logout"><i class="bi bi-power me-2"></i>Sign Out</button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(statusMessage))
+        {
+            <div class="alert alert-@statusType alert-dismissible fade show mb-4 glass-card shadow-sm border-0" role="alert">
+                <i class="bi @(statusType == "success" ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill") me-2"></i>
+                @statusMessage
+                <button type="button" class="btn-close" @onclick='() => statusMessage = ""'></button>
+            </div>
+        }
+
+        <!-- NEWLY SEPARATED SECTIONS -->
+
+        @if (currentSection == "events" || string.IsNullOrEmpty(currentSection))
+        {
+            <!-- SECTION 1: ADMIN DASHBOARD (Events Tracking Only) -->
+            <div class="section-card fade-in">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h4 class="brand-font m-0"><i class="bi bi-grid-fill text-primary me-2"></i> Event Management</h4>
+                    
+                    <div class="bg-light p-1 rounded-pill shadow-sm border d-flex">
+                        <button class="btn btn-sm px-4 rounded-pill @(filterActive ? "btn-primary" : "btn-light border-0")" @onclick="() => filterActive = true">
+                            Active Events
+                        </button>
+                        <button class="btn btn-sm px-4 rounded-pill @(!filterActive ? "btn-primary" : "btn-light border-0")" @onclick="() => filterActive = false">
+                            Past Events
+                        </button>
+                    </div>
+                </div>
+
+                <div class="glass-card shadow-sm border-0 overflow-hidden">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="bg-light">
+                                <tr class="x-small text-uppercase text-secondary fw-bold">
+                                    <th class="ps-4">Event Details</th>
+                                    <th>Category</th>
+                                    <th>Status</th>
+                                    <th>Scheduled Date</th>
+                                    <th class="text-end pe-4">Manage</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (existingEvents == null) { <tr><td colspan="5" class="py-5 text-center"><div class="spinner border-primary mx-auto"></div></td></tr> }
+                                else {
+                                    var filtered = existingEvents.Where(e => filterActive ? e.Date >= DateTime.Now : e.Date < DateTime.Now).ToList();
+                                    if (!filtered.Any()) { <tr><td colspan="5" class="py-5 text-center text-muted py-5"><i class="bi bi-inbox fs-1 d-block mb-2 opacity-25"></i>No @(filterActive ? "active" : "past") events recorded.</td></tr> }
+                                    @foreach (var ev in filtered) {
+                                        <tr>
+                                            <td class="ps-4">
+                                                <div class="fw-bold text-dark">@ev.Title</div>
+                                                <div class="x-small text-muted"><i class="bi bi-geo-alt me-1"></i>@ev.Location</div>
+                                            </td>
+                                            <td><span class="badge bg-soft-primary text-primary rounded-pill">@ev.Category</span></td>
+                                            <td>
+                                                <span class="badge @(ev.Status == "Ongoing" ? "bg-success" : (ev.Status == "Expired" ? "bg-danger" : "bg-info")) rounded-pill">@ev.Status</span>
+                                                @if (ev.Date < DateTime.Now && ev.Status != "Expired")
+                                                {
+                                                    <div class="small text-danger opacity-75 mt-1"><i class="bi bi-calendar-x"></i> Date-Expired</div>
+                                                }
+                                            </td>
+                                            <td class="small">
+                                                <div class="fw-bold">@ev.Date.ToString("MMM dd, yyyy")</div>
+                                                <div class="x-small text-muted">@ev.Date.ToShortTimeString()</div>
+                                            </td>
+                                            <td class="text-end pe-4">
+                                                <div class="btn-group">
+                                                    <button class="btn btn-sm btn-light border" @onclick="() => StartEdit(ev)" title="Edit"><i class="bi bi-pencil-fill text-primary"></i></button>
+                                                    <button class="btn btn-sm btn-light border" @onclick="() => DeleteEvent(ev.Id)" title="Delete"><i class="bi bi-trash3-fill text-danger"></i></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (currentSection == "create")
+        {
+            <!-- SECTION 2: CREATE NEW EVENT (Process Only) -->
+            <div class="section-card fade-in">
+                <div class="glass-card p-5 border-primary-soft shadow-lg max-content-width mx-auto">
+                    <div class="text-center mb-5">
+                        <div class="bg-soft-primary rounded-circle mx-auto d-flex align-items-center justify-content-center mb-3" style="width: 70px; height: 70px;">
+                            <i class="bi @(isEditMode ? "bi-pencil-square" : "bi-plus-circle") text-primary fs-2"></i>
+                        </div>
+                        <h3 class="brand-font text-dark">@(isEditMode ? "Edit Event" : "Create New Event")</h3>
+                        <p class="text-secondary small">Broadcast your event to the campus community</p>
+                    </div>
+
+                    <EditForm Model="@eventModel" OnValidSubmit="HandleSubmit">
+                        <DataAnnotationsValidator />
+                        <div class="row g-4">
+                            <div class="col-md-12">
+                                <label class="form-label small fw-bold text-uppercase">Event Name</label>
+                                <InputText class="form-control bg-light border-0 py-2 fs-5" @bind-Value="eventModel.Title" placeholder="Awesome Campus Fest 2026" />
+                                <ValidationMessage For="@(() => eventModel.Title)" />
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label small fw-bold text-uppercase">Description</label>
+                                <InputTextArea class="form-control bg-light border-0 py-2" @bind-Value="eventModel.Description" rows="4" placeholder="Tell students what to expect..." />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-uppercase">Category</label>
+                                <InputSelect class="form-select bg-light border-0 py-2" @bind-Value="eventModel.Category">
+                                    <option value="Academic">Academic</option>
+                                    <option value="Sports">Sports</option>
+                                    <option value="Culture">Culture</option>
+                                    <option value="Career">Career</option>
+                                    <option value="Social">Social</option>
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-uppercase">Organizer</label>
+                                <InputText class="form-control bg-light border-0 py-2" @bind-Value="eventModel.Organizer" placeholder="e.g. Students Union" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-uppercase">Scheduled Date & Time</label>
+                                <InputDate Type="InputDateType.DateTimeLocal" class="form-control bg-light border-0 py-2" @bind-Value="eventModel.Date" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-uppercase">Campus Location</label>
+                                <InputText class="form-control bg-light border-0 py-2" @bind-Value="eventModel.Location" placeholder="Hall B / Ground" />
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label small fw-bold text-uppercase">Event Image</label>
+                                <div class="d-flex gap-3 align-items-center mb-2">
+                                    <div class="flex-grow-1">
+                                        <label class="btn btn-outline-primary w-100 py-2 d-flex align-items-center justify-content-center">
+                                            <i class="bi bi-upload me-2"></i> Select Local Image
+                                            <InputFile OnChange="HandleFileSelected" hidden accept="image/*" />
+                                        </label>
+                                    </div>
+                                    <div class="text-secondary small fw-bold">OR</div>
+                                    <div class="flex-grow-1">
+                                        <InputText class="form-control bg-light border-0 py-2" @bind-Value="eventModel.ImageUrl" placeholder="Paste image URL here..." />
+                                    </div>
+                                </div>
+                                @if (!string.IsNullOrEmpty(eventModel.ImageUrl) || (isUploading && !string.IsNullOrEmpty(localPreviewUrl)))
+                                {
+                                    <div class="mt-3 text-center position-relative">
+                                        @if (isUploading && !string.IsNullOrEmpty(localPreviewUrl))
+                                        {
+                                            <img src="@localPreviewUrl" class="rounded shadow-sm opacity-50" style="max-height: 150px; object-fit: contain; border: 2px solid #eee;" />
+                                        }
+                                        else
+                                        {
+                                            <img src="@eventModel.ImageUrl" class="rounded shadow-sm" style="max-height: 150px; object-fit: contain; border: 2px solid #eee;" />
+                                        }
+                                        @if (isUploadSuccess)
+                                        {
+                                            <div class="position-absolute bottom-0 start-50 translate-middle-x mb-2 px-3 py-1 bg-success text-white rounded-pill x-small shadow-lg fade-in">
+                                                <i class="bi bi-check-circle-fill me-1"></i> Image Uploaded
+                                            </div>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-danger rounded-circle position-absolute top-0 end-0 m-1" @onclick="() => { eventModel.ImageUrl = null; isUploadSuccess = false; localPreviewUrl = null; }" title="Remove image">
+                                            <i class="bi bi-x"></i>
+                                        </button>
+                                    </div>
+                                }
+                                @if (isUploading)
+                                {
+                                    <div class="progress mt-4 shadow-sm" style="height: 8px; border-radius: 4px;">
+                                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 100%"></div>
+                                    </div>
+                                    <small class="text-primary mt-2 d-block text-center fw-bold">
+                                        <i class="bi bi-cpu-fill me-1"></i> Syncing Digital Asset...
+                                    </small>
+                                }
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-uppercase">Initial Status</label>
+                                <InputSelect class="form-select bg-primary text-white border-0 py-2" @bind-Value="eventModel.Status">
+                                    <option value="Upcoming">Upcoming (Coming Soon)</option>
+                                    <option value="Ongoing">Ongoing (Live Now)</option>
+                                    <option value="Expired">Expired (Past Event)</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-center gap-3 mt-5 pt-3 border-top">
+                            <button type="button" class="btn btn-light px-5 py-2 rounded-pill border" @onclick='() => NavigationManager.NavigateTo("/admin?section=events")'>Cancel</button>
+                            <button type="submit" class="btn btn-primary px-5 py-2 rounded-pill shadow-primary" disabled="@(isSubmitting || isUploading)">
+                                @if (isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                    <span>Updating...</span>
+                                }
+                                else
+                                {
+                                    <span>@(isEditMode ? "Update Changes" : "Publish Event")</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        }
+        else if (currentSection == "rsvps")
+        {
+            <!-- SECTION 3: MANAGED RSVPS (Tracking Registrations) -->
+            <div class="section-card fade-in">
+                <div class="d-flex align-items-center mb-4">
+                    <h4 class="brand-font m-0"><i class="bi bi-people-fill text-primary me-2"></i> RSVP Management</h4>
+                    <span class="badge bg-soft-primary text-primary ms-3">@(allRSVPs?.Count ?? 0) Total</span>
+                </div>
+
+                <div class="glass-card shadow-lg p-0 overflow-hidden border-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="bg-light">
+                                <tr class="x-small text-uppercase text-secondary fw-bold">
+                                    <th class="ps-4">Student Name</th>
+                                    <th>Email Address</th>
+                                    <th>Registered Event</th>
+                                    <th>Registration Date</th>
+                                    <th class="text-end pe-4">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (allRSVPs == null) { <tr><td colspan="5" class="text-center py-5"><div class="spinner mx-auto"></div></td></tr> }
+                                else if (!allRSVPs.Any()) { <tr><td colspan="5" class="text-center py-5 text-muted"><i class="bi bi-person-slash fs-1 d-block mb-2 opacity-25"></i>No registrations recorded yet.</td></tr> }
+                                else {
+                                    @foreach (var r in allRSVPs) {
+                                        var evName = existingEvents?.FirstOrDefault(x => x.Id == r.EventId || x.Title == r.EventId)?.Title ?? "N/A";
+                                        <tr>
+                                            <td class="ps-4 fw-bold text-dark">@r.StudentName</td>
+                                            <td>@r.StudentEmail</td>
+                                            <td><span class="badge bg-light text-dark border">@evName</span></td>
+                                            <td class="small">@r.Timestamp.ToString("MMM dd, hh:mm tt")</td>
+                                            <td class="text-end pe-4"><span class="badge bg-success rounded-pill">Confirmed</span></td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (currentSection == "feedbacks")
+        {
+            <!-- SECTION 4: FEEDBACK HUB (Ratings and Reviews) -->
+            <div class="section-card fade-in">
+                <div class="d-flex align-items-center mb-4">
+                    <h4 class="brand-font m-0"><i class="bi bi-chat-quote-fill text-primary me-2"></i> Feedback Analytics</h4>
+                </div>
+
+                <div class="row">
+                    @if (allFeedbacks == null) { <div class="col-12 text-center p-5"><div class="spinner mx-auto"></div></div> }
+                    else if (!allFeedbacks.Any()) { <div class="col-12 text-center p-5 text-muted"><i class="bi bi-chat-dots fs-1 d-block mb-2 opacity-25"></i>No user feedback submitted yet.</div> }
+                    else {
+                        @foreach (var f in allFeedbacks) {
+                            var evName = existingEvents?.FirstOrDefault(x => x.Id == f.EventId || f.EventId == x.Title)?.Title ?? "General System";
+                            <div class="col-lg-4 col-md-6 mb-4">
+                                <div class="glass-card p-4 h-100 hover-shadow transition-3d border-0 shadow-sm">
+                                    <div class="d-flex justify-content-between align-items-center mb-3">
+                                        <span class="badge bg-soft-primary text-primary x-small">@evName</span>
+                                        <div class="text-warning x-small">
+                                            @for(int i=0; i<5; i++) { <i class="bi @(i < f.Rating ? "bi-star-fill" : "bi-star") me-1"></i> }
+                                        </div>
+                                    </div>
+                                    <p class="mb-4 text-dark fst-italic">"@f.Comment"</p>
+                                    <div class="d-flex align-items-center justify-content-between x-small text-muted border-top pt-3">
+                                        <div class="d-flex align-items-center">
+                                            <i class="bi bi-envelope me-2"></i> @f.StudentEmail
+                                        </div>
+                                        <span>@f.Timestamp.ToShortDateString()</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .max-content-width { max-width: 800px; }
+    .section-card { animation: slideUp 0.4s ease; }
+    @@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .btn-danger-soft { color: #dc3545; background: #fff5f5; border: 0; }
+    .btn-danger-soft:hover { background: #dc3545; color: #fff; }
+    .bg-soft-primary { background: rgba(45, 53, 80, 0.1); }
+    .shadow-primary { box-shadow: 0 4px 15px -1px rgba(45, 53, 80, 0.4); }
+    .x-small { font-size: 0.75rem; letter-spacing: 0.5px; }
+</style>
+
+@code {
+    private string usernameInput = "";
+    private string passwordInput = "";
+    private string loginError = "";
+    private bool isLoggingIn = false;
+    private string statusMessage = "";
+    private string statusType = "success";
+    private bool isUploadSuccess = false;
+    private bool isEditMode = false;
+    private bool filterActive = true;
+    private string currentSection = "events";
+    private string? localPreviewUrl;
+
+    private bool isSubmitting = false;
+    private bool isUploading = false;
+    private CampusEvent eventModel = new() { Date = DateTime.Now };
+    private List<CampusEvent>? existingEvents;
+    private List<RSVP>? allRSVPs;
+    private List<EventFeedback>? allFeedbacks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AdminState.OnStateChanged += HandleStateChanged;
+        await AdminState.LoadStateAsync();
+        NavigationManager.LocationChanged += HandleLocationChanged;
+        
+        if (AdminState.IsAuthorized) await RefreshData();
+    }
+
+    protected override void OnParametersSet()
+    {
+        UpdateSectionFromUri();
+    }
+
+    private void UpdateSectionFromUri()
+    {
+        var uri = NavigationManager.Uri;
+        if (uri.Contains("section=create")) { isEditMode = false; eventModel = new CampusEvent(); SetSection("create"); }
+        else if (uri.Contains("section=edit")) { isEditMode = true; SetSection("create"); }
+        else if (uri.Contains("section=rsvps")) { SetSection("rsvps"); }
+        else if (uri.Contains("section=feedbacks")) { SetSection("feedbacks"); }
+        else if (uri.Contains("section=events") || uri.EndsWith("/admin")) { SetSection("events"); }
+        else { SetSection("events"); }
+    }
+
+    private void SetSection(string section)
+    {
+        currentSection = section;
+        isUploadSuccess = false;
+        statusMessage = "";
+        if (section != "create") isEditMode = false;
+        StateHasChanged();
+    }
+
+    private async Task RefreshData()
+    {
+        try {
+            existingEvents = (await FirebaseService.GetEventsAsync())?.OrderByDescending(e => e.Date).ToList();
+        } catch { existingEvents = new(); }
+        
+        try {
+            allRSVPs = (await FirebaseService.GetRSVPsAsync())?.OrderByDescending(r => r.Timestamp).ToList();
+        } catch { allRSVPs = new(); }
+        
+        try {
+            allFeedbacks = (await FirebaseService.GetFeedbacksAsync())?.OrderByDescending(f => f.Timestamp).ToList();
+        } catch { allFeedbacks = new(); }
+        
+        StateHasChanged();
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoggingIn = true;
+        if (usernameInput == "admin" && passwordInput == "admin123")
+        {
+            await AdminState.SetStateAsync(true);
+            await RefreshData();
+        }
+        else loginError = "Invalid credentials";
+        isLoggingIn = false;
+    }
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = HandleLogin();
+    }
+
+    private async Task Logout() => AdminState.SetStateAsync(false).ContinueWith(_ => NavigationManager.NavigateTo("/admin", true));
+
+    private async Task HandleSubmit()
+    {
+        isSubmitting = true;
+        try
+        {
+            if (isEditMode)
+            {
+                var result = await FirebaseService.UpdateEventAsync(eventModel.Id!, eventModel);
+                if (result.Success)
+                {
+                    statusMessage = "Event updated!";
+                }
+                else
+                {
+                    statusMessage = "Error: " + result.Error;
+                }
+            }
+            else
+            {
+                var result = await FirebaseService.SaveEventAsync(eventModel);
+                if (result.Success)
+                {
+                    statusMessage = "Event published!";
+                    eventModel = new CampusEvent { Date = DateTime.Now };
+                }
+                else
+                {
+                    statusMessage = "Error: " + result.Error;
+                }
+            }
+            NavigationManager.NavigateTo("/admin?section=events");
+            await RefreshData();
+        }
+        catch (Exception ex) { statusMessage = "Error: " + ex.Message; }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task StartEdit(CampusEvent ev)
+    {
+        eventModel = new CampusEvent {
+            Id = ev.Id, Title = ev.Title, Description = ev.Description,
+            Category = ev.Category, Date = ev.Date, Location = ev.Location,
+            Organizer = ev.Organizer, ImageUrl = ev.ImageUrl, Status = ev.Status
+        };
+        isEditMode = true;
+        NavigationManager.NavigateTo($"/admin?section=edit&id={ev.Id}");
+        await JSRuntime.InvokeVoidAsync("window.scrollTo", 0, 0);
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file != null)
+        {
+            try
+            {
+                isUploading = true;
+                var resizedFile = await file.RequestImageFileAsync("image/jpeg", 640, 480);
+                var buffer = new byte[resizedFile.Size];
+                using var stream = resizedFile.OpenReadStream();
+                await stream.ReadAsync(buffer);
+                eventModel.ImageUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(buffer)}";
+                isUploadSuccess = true;
+            }
+            catch { }
+            finally { isUploading = false; StateHasChanged(); }
+        }
+    }
+
+    private async Task DeleteEvent(string id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Delete this event?"))
+        {
+            await FirebaseService.DeleteEventAsync(id);
+            await RefreshData();
+        }
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e) => UpdateSectionFromUri();
+    private string GetSectionTitle() => currentSection;
+    public void Dispose()
+    {
+        AdminState.OnStateChanged -= HandleStateChanged;
+        NavigationManager.LocationChanged -= HandleLocationChanged;
+    }
+}

@@ -1,0 +1,321 @@
+@page "/add-event"
+@using EventPlus.Models
+@using EventPlus.Services
+@inject FirebaseService FirebaseService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Manage Events | EventPlus</PageTitle>
+
+<div class="fade-in container pb-5">
+    <div class="glass-card mb-5 p-4 p-md-5 overflow-hidden position-relative">
+        <div class="position-absolute top-0 end-0 p-4 opacity-10">
+            <i class="bi bi-calendar-plus" style="font-size: 8rem;"></i>
+        </div>
+        
+        <div class="position-relative">
+            <h2 class="brand-font text-primary mb-2">@(isEditMode ? "Edit Event" : "Create New Event")</h2>
+            <p class="text-secondary mb-4">Manage your campus activities with ease.</p>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger fade-in d-flex align-items-center">
+                    <i class="bi bi-exclamation-triangle-fill me-3 fs-4"></i> 
+                    <div>@errorMessage</div>
+                </div>
+            }
+            @if (showSuccess)
+            {
+                <div class="alert alert-success fade-in d-flex align-items-center">
+                    <i class="bi bi-check-circle-fill me-3 fs-4"></i> 
+                    <div>Event @(isEditMode ? "updated" : "created") successfully!</div>
+                </div>
+            }
+
+            <EditForm Model="@eventModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-4">
+                    <div class="col-md-7">
+                        <div class="mb-4">
+                            <label class="form-label small fw-bold text-uppercase tracking-wider">Event Title</label>
+                            <InputText class="form-control form-control-lg bg-light border-0" @bind-Value="eventModel.Title" placeholder="e.g. Annual Tech Summit" />
+                            <ValidationMessage For="@(() => eventModel.Title)" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small fw-bold text-uppercase tracking-wider">Description</label>
+                            <InputTextArea class="form-control bg-light border-0" @bind-Value="eventModel.Description" rows="4" placeholder="What's this event about?" />
+                            <ValidationMessage For="@(() => eventModel.Description)" />
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6 mb-4">
+                                <label class="form-label small fw-bold text-uppercase tracking-wider">Category</label>
+                                <InputSelect class="form-select bg-light border-0" @bind-Value="eventModel.Category">
+                                    <option value="">Select Category</option>
+                                    <option value="Academic">Academic</option>
+                                    <option value="Sports">Sports</option>
+                                    <option value="Culture">Culture</option>
+                                    <option value="Career">Career</option>
+                                    <option value="Social">Social</option>
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6 mb-4">
+                                <label class="form-label small fw-bold text-uppercase tracking-wider">Organizer</label>
+                                <InputText class="form-control bg-light border-0" @bind-Value="eventModel.Organizer" placeholder="e.g. Student Council" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6 mb-4">
+                                <label class="form-label small fw-bold text-uppercase tracking-wider">Date & Time</label>
+                                <InputDate Type="InputDateType.DateTimeLocal" class="form-control bg-light border-0" @bind-Value="eventModel.Date" />
+                            </div>
+                            <div class="col-md-6 mb-4">
+                                <label class="form-label small fw-bold text-uppercase tracking-wider">Location</label>
+                                <InputText class="form-control bg-light border-0" @bind-Value="eventModel.Location" placeholder="e.g. Green Hall Auditorium" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold text-uppercase tracking-wider">Event Image</label>
+                        <div class="upload-zone glass-card p-4 text-center mb-3 d-flex flex-column align-items-center justify-content-center" 
+                             style="min-height: 200px; border: 2px dashed rgba(99, 102, 241, 0.2);">
+                            
+                            @if (!string.IsNullOrEmpty(eventModel.ImageUrl) || (isUploading && !string.IsNullOrEmpty(localPreviewUrl)))
+                            {
+                                <div class="position-relative w-100 h-100">
+                                    @if (isUploading && !string.IsNullOrEmpty(localPreviewUrl))
+                                    {
+                                        <img src="@localPreviewUrl" class="rounded shadow-lg w-100 opacity-50" style="max-height: 200px; object-fit: cover;" />
+                                    }
+                                    else
+                                    {
+                                        <img src="@eventModel.ImageUrl" class="rounded shadow-lg w-100" style="max-height: 200px; object-fit: cover;" />
+                                    }
+                                    @if (isUploadSuccess)
+                                    {
+                                        <div class="position-absolute bottom-0 start-50 translate-middle-x mb-2 px-3 py-1 bg-success text-white rounded-pill small shadow-lg fade-in">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Uploaded Success
+                                        </div>
+                                    }
+                                    <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 rounded-circle" 
+                                            @onclick="() => { eventModel.ImageUrl = null; isUploadSuccess = false; localPreviewUrl = null; }">
+                                        <i class="bi bi-x"></i>
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <i class="bi bi-image-fill text-primary mb-3 opacity-20" style="font-size: 3rem;"></i>
+                                <p class="small text-secondary mb-3">Upload a banner image or paste a URL</p>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light border-0"><i class="bi bi-link-45deg"></i></span>
+                                <InputText class="form-control bg-light border-0" @bind-Value="eventModel.ImageUrl" placeholder="Paste image URL here..." />
+                            </div>
+                        </div>
+
+                        <div class="d-grid shadow-sm rounded">
+                            <label class="btn btn-outline-primary btn-sm m-0 py-2">
+                                <i class="bi bi-cloud-arrow-up me-2"></i> Upload from Computer
+                                <InputFile OnChange="HandleFileSelected" class="d-none" accept="image/*" />
+                            </label>
+                        </div>
+                        
+                        @if (isUploading)
+                        {
+                            <div class="progress mt-3" style="height: 6px;">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%"></div>
+                            </div>
+                            <div class="text-center mt-2 small text-primary fw-bold animate-pulse">Syncing Digital Asset...</div>
+                        }
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 justify-content-end mt-4 pt-4 border-top">
+                    @if (isEditMode)
+                    {
+                        <button type="button" class="btn btn-light px-4 py-2" @onclick="CancelEdit">Cancel</button>
+                        <button type="submit" class="btn btn-primary px-5 py-2" disabled="@isSubmitting">
+                            <i class="bi bi-check2-circle me-2"></i> Update Event
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="submit" class="btn btn-primary px-5 py-2 shadow-primary" disabled="@isSubmitting">
+                            <i class="bi bi-plus-lg me-2"></i> Create Event
+                        </button>
+                    }
+                </div>
+            </EditForm>
+        </div>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <h3 class="brand-font m-0"><i class="bi bi-list-stars text-primary me-2"></i> Active Campus Events</h3>
+        <span class="badge bg-primary rounded-pill px-3">@((existingEvents?.Count ?? 0)) Total</span>
+    </div>
+
+    @if (existingEvents == null)
+    {
+        <div class="loading-container"><div class="spinner"></div></div>
+    }
+    else
+    {
+        <div class="event-table-container glass-card overflow-hidden">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="ps-4">Event Info</th>
+                            <th>Category</th>
+                            <th>Schedule</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ev in existingEvents)
+                        {
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="d-flex align-items-center">
+                                        <div class="event-thumb me-3 shadow-sm rounded overflow-hidden">
+                                            <img src="@(string.IsNullOrEmpty(ev.ImageUrl) ? "https://images.unsplash.com/photo-1540575861501-7cf05a4b125a?w=100" : ev.ImageUrl)" 
+                                                 width="50" height="50" style="object-fit: cover;" />
+                                        </div>
+                                        <div>
+                                            <div class="fw-bold text-dark">@ev.Title</div>
+                                            <div class="small text-secondary">@ev.Location</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-soft-primary text-primary px-3 py-2 rounded-bill">@ev.Category</span>
+                                </td>
+                                <td>
+                                    <div class="small fw-bold">@ev.Date.ToShortDateString()</div>
+                                    <div class="small text-secondary">@ev.Date.ToShortTimeString()</div>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <div class="btn-group shadow-sm rounded">
+                                        <button class="btn btn-white btn-sm px-3" title="Edit" @onclick="() => StartEdit(ev)">
+                                            <i class="bi bi-pencil text-primary"></i>
+                                        </button>
+                                        <button class="btn btn-white btn-sm px-3 text-danger" title="Delete" @onclick="() => DeleteEvent(ev.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .bg-soft-primary { background-color: rgba(99, 102, 241, 0.1); }
+    .btn-white { background: white; border: 1px solid #edf2f7; }
+    .btn-white:hover { background: #f8fafc; }
+    .shadow-primary { box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.39) !important; }
+    .event-thumb { width: 50px; height: 50px; flex-shrink: 0; }
+    .tracking-wider { letter-spacing: 0.05em; }
+    .event-table-container td { padding: 1rem 0.5rem; }
+    .opacity-20 { opacity: 0.2; }
+</style>
+
+@code {
+    private CampusEvent eventModel = new() { Date = DateTime.Now };
+    private List<CampusEvent>? existingEvents;
+    private bool isSubmitting = false;
+    private bool isUploading = false;
+    private bool isUploadSuccess = false;
+    private bool isEditMode = false;
+    private string? errorMessage;
+    private bool showSuccess = false;
+    private string? localPreviewUrl;
+
+    protected override async Task OnInitializedAsync() => await LoadEvents();
+
+    private async Task LoadEvents()
+    {
+        existingEvents = await FirebaseService.GetEventsAsync();
+        StateHasChanged();
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+        isUploading = true;
+        try
+        {
+            var resizedFile = await file.RequestImageFileAsync("image/jpeg", 640, 480);
+            var buffer = new byte[resizedFile.Size];
+            using var stream = resizedFile.OpenReadStream();
+            await stream.ReadAsync(buffer);
+            eventModel.ImageUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(buffer)}";
+            isUploadSuccess = true;
+        }
+        catch { }
+        finally { isUploading = false; StateHasChanged(); }
+    }
+
+    private async Task HandleSubmit()
+    {
+        isSubmitting = true;
+        try
+        {
+            if (isEditMode)
+            {
+                var result = await FirebaseService.UpdateEventAsync(eventModel.Id!, eventModel);
+                if (result.Success)
+                {
+                    showSuccess = true;
+                    CancelEdit();
+                }
+            }
+            else
+            {
+                var result = await FirebaseService.SaveEventAsync(eventModel);
+                if (result.Success)
+                {
+                    showSuccess = true;
+                    eventModel = new() { Date = DateTime.Now };
+                }
+            }
+            await LoadEvents();
+        }
+        catch { }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task StartEdit(CampusEvent ev)
+    {
+        isEditMode = true;
+        eventModel = new CampusEvent {
+            Id = ev.Id, Title = ev.Title, Description = ev.Description,
+            Date = ev.Date, Location = ev.Location, Category = ev.Category,
+            ImageUrl = ev.ImageUrl, Organizer = ev.Organizer, Status = ev.Status
+        };
+        await JSRuntime.InvokeVoidAsync("window.scrollTo", 0, 0);
+    }
+
+    private void CancelEdit() { isEditMode = false; eventModel = new() { Date = DateTime.Now }; }
+
+    private async Task DeleteEvent(string? id)
+    {
+        if (id != null && await JSRuntime.InvokeAsync<bool>("confirm", "Delete this event?"))
+        {
+             await FirebaseService.DeleteEventAsync(id);
+             await LoadEvents();
+        }
+    }
+}

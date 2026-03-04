@@ -1,0 +1,192 @@
+@page "/feedback"
+@using EventPlus.Models
+@using EventPlus.Services
+@inject FirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Submit Feedback | EventPlus</PageTitle>
+
+<div class="fade-in container pb-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="glass-card p-5">
+                <div class="text-center mb-5">
+                    <h1 class="brand-font text-primary">Your Feedback Matters</h1>
+                    <p class="text-secondary">Help us improve campus events by sharing your experience.</p>
+                </div>
+
+                <EditForm Model="@feedbackModel" OnValidSubmit="HandleSubmit">
+                    <DataAnnotationsValidator />
+
+                    <div class="mb-4">
+                        <label class="form-label">Select Event</label>
+                        <InputSelect class="form-control form-control-lg" @bind-Value="feedbackModel.EventId">
+                            <option value="">Choose an event you attended...</option>
+                            @if (events == null)
+                            {
+                                <option disabled selected>Loading available events...</option>
+                            }
+                            else if (!events.Any())
+                            {
+                                <option disabled selected>No events available for feedback (Upcoming events excluded)</option>
+                            }
+                            else
+                            {
+                                @foreach (var ev in events)
+                                {
+                                     <option value="@ev.Id">@ev.Title (@ev.Date.ToShortDateString())</option>
+                                 }
+                             }
+                         </InputSelect>
+                         <ValidationMessage For="@(() => feedbackModel.EventId)" />
+                     </div>
+
+                    <div class="mb-4">
+                        <label class="form-label d-block text-center mb-3">Rating</label>
+                        <div class="rating-group d-flex justify-content-center gap-3">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                int starValue = i;
+                                <button type="button" class="star-btn @(feedbackModel.Rating >= starValue ? "active" : "")" 
+                                        @onclick="() => feedbackModel.Rating = starValue">
+                                    <i class="bi @(feedbackModel.Rating >= starValue ? "bi-star-fill" : "bi-star")"></i>
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Detailed Comments</label>
+                        <InputTextArea class="form-control" @bind-Value="feedbackModel.Comment" rows="4" placeholder="What did you like or what could be improved?" />
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Email Address</label>
+                        <InputText class="form-control" @bind-Value="feedbackModel.StudentEmail" placeholder="your@email.com" />
+                        <ValidationMessage For="@(() => feedbackModel.StudentEmail)" />
+                        <p class="x-small text-muted mt-1"><i class="bi bi-info-circle me-1"></i> We use your email to verify your registration for this event.</p>
+                    </div>
+
+                    <div class="d-grid pt-3">
+                        <button type="submit" class="btn btn-primary btn-lg" disabled="@isSubmitting">
+                            @(isSubmitting ? "Submitting..." : "Send Feedback")
+                        </button>
+                    </div>
+                </EditForm>
+                
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger mt-4 animate__animated animate__shakeX" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i> @errorMessage
+                    </div>
+                }
+
+                @if (submittedSuccessfully)
+                {
+                    <div class="alert alert-success mt-4 fade-in shadow-sm" role="alert" style="border-left: 5px solid #10b981;">
+                        <i class="bi bi-check-circle-fill me-2"></i> Thank you! Your feedback has been verified and submitted successfully.
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .star-btn {
+        background: none;
+        border: none;
+        font-size: 2.5rem;
+        color: #cbd5e1;
+        transition: all 0.2s;
+        cursor: pointer;
+    }
+    .star-btn:hover {
+        transform: scale(1.2);
+        color: var(--accent);
+    }
+    .star-btn.active {
+        color: var(--accent);
+    }
+    .rating-group {
+        padding: 1rem;
+        background: rgba(245, 158, 11, 0.05);
+        border-radius: 1rem;
+    }
+</style>
+
+@code {
+    [Parameter, SupplyParameterFromQuery] public string? eventId { get; set; }
+    
+    private EventFeedback feedbackModel = new() { Rating = 5 };
+    private List<CampusEvent>? events;
+    private bool isSubmitting = false;
+    private bool submittedSuccessfully = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try 
+        {
+            var allEvents = await FirebaseService.GetEventsAsync();
+            if (allEvents != null)
+            {
+                // Simple Filter: Exclude only 'Upcoming' events that are still in the future
+                events = allEvents
+                    .Where(e => e.Status != "Upcoming" || e.Date <= DateTime.Now)
+                    .OrderByDescending(e => e.Date)
+                    .ToList();
+            }
+            else
+            {
+                events = new List<CampusEvent>();
+            }
+        }
+        catch 
+        {
+            events = new List<CampusEvent>();
+        }
+        
+        if (!string.IsNullOrEmpty(eventId))
+        {
+            feedbackModel.EventId = eventId;
+        }
+        
+        StateHasChanged();
+    }
+
+    private async Task HandleSubmit()
+    {
+        isSubmitting = true;
+        submittedSuccessfully = false;
+        errorMessage = null;
+
+        try
+        {
+            // 1. Verify RSVP
+            var allRSVPs = await FirebaseService.GetRSVPsAsync();
+            var hasRegistered = allRSVPs.Any(r => 
+                r.EventId == feedbackModel.EventId && 
+                r.StudentEmail?.Trim().ToLower() == feedbackModel.StudentEmail?.Trim().ToLower());
+
+            if (!hasRegistered)
+            {
+                errorMessage = "Verification failed: You are not registered for this event. Feedback is only allowed for those who attended.";
+                return;
+            }
+
+            // 2. Save Feedback
+            await FirebaseService.SaveFeedbackAsync(feedbackModel);
+            feedbackModel = new() { Rating = 5 };
+            submittedSuccessfully = true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "An error occurred while submitting your feedback. Please try again.";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
